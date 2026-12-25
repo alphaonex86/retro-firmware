@@ -1,5 +1,5 @@
 # Test helpers: run a ROM on the emulated Biostar MB-8433UUD (86Box fork, machine 84xxuuda; vm_machine=aptiva2168:
-# the IBM Aptiva 2168) headless, drive it through the fork's test control FIFO and check the text screen / COM1.
+# the IBM Aptiva 2168; vm_machine=asus386: the ASUS ISA-386C with its own BIOS, the rom argument unused) headless, drive it through the fork's test control FIFO and check the text screen / COM1.
 # Source it, then: vm_start <name> <rom> [extra 86box.cfg lines]; vm_wait_text ...; vm_stop
 # A test of test/ runs on the Aptiva with vm_machine=aptiva2168 in its environment (boards/aptiva2168/test wrappers):
 # its ROM, VM directory and name are then the Aptiva's.
@@ -23,6 +23,7 @@ opti_ram_cfg() {  # SIMM types of the pairs J23/J24 and J27/J28 (0 empty, see op
 vm_start() {  # name, rom, extra config lines; $vm_machine: 84xxuuda (default) or aptiva2168;
               # RAM: $vm_ram (default MB-8433 32 MB in bank 0, 256 KB L2; Aptiva 16 MB in J23/J24),
               # CPU: $vm_cpu_family/speed/multi (default Am5x86-133, Aptiva P166), $vm_dynarec (0: interpreter);
+              # $vm_fpu (default internal), $vm_mem in KB (default 131072);
               # $vm_other: lines of [Other peripherals] (86Box reads only the first section of a name);
               # $vm_gfx: the video card (default tgui9440_pci, Aptiva its on-board TGUI9680)
   local machine=${vm_machine:-84xxuuda} rom_file cpu ram gfx board="" kbd=keyboard_at mouse=none
@@ -30,6 +31,7 @@ vm_start() {  # name, rom, extra config lines; $vm_machine: 84xxuuda (default) o
     84xxuuda) rom_file=uud0520s.bin cpu=(am5x86 133333333 4) ram=$(ram_cfg 5 0 0 0 256 1) gfx=tgui9440_pci;;
     aptiva2168) rom_file=BG2US0J.BIN cpu=(pentium_p54c 166666666 2.5) ram=$(opti_ram_cfg 5 0) gfx=internal
       board=$'\n\n[Trident TGUI 9680XGi On-Board PCI #1]\nmemory = 1' kbd=keyboard_ps2 mouse=ps2;;
+    asus386) rom_file="" cpu=(i386dx 33333333 1) ram="" gfx=et4000ax;;   # a real 386DX with its own BIOS (86Box's ROM set)
     *) fail "unknown machine $machine";;
   esac
   vm_name=$1
@@ -39,7 +41,7 @@ vm_start() {  # name, rom, extra config lines; $vm_machine: 84xxuuda (default) o
   rm -rf "$vm/nvr" "$vm/post.log"   # fresh CMOS and flash, POST codes of this boot only
   [ -z "${vm_nvr:-}" ] || { mkdir -p "$vm/nvr"; cp "$vm_nvr" "$vm/nvr/$machine.nvr"; }   # given CMOS contents
   mkdir -p "$vm/roms/machines/$machine"
-  cp "$2" "$vm/roms/machines/$machine/$rom_file"   # -R paths are searched before the default ROM set
+  [ -z "$rom_file" ] || cp "$2" "$vm/roms/machines/$machine/$rom_file"   # -R paths are searched before the default ROM set
   cat > "$vm/86box.cfg" <<EOF
 [Machine]
 machine = $machine
@@ -47,8 +49,8 @@ cpu_family = ${vm_cpu_family:-${cpu[0]}}
 cpu_speed = ${vm_cpu_speed:-${cpu[1]}}
 cpu_multi = ${vm_cpu_multi:-${cpu[2]}}
 cpu_use_dynarec = ${vm_dynarec:-1}
-fpu_type = internal
-mem_size = 131072
+fpu_type = ${vm_fpu:-internal}
+mem_size = ${vm_mem:-131072}
 time_sync = disabled
 
 ${vm_ram:-$ram}
